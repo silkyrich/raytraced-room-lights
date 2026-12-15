@@ -71,11 +71,13 @@ async fn main() -> Result<()> {
             bench();
             return Ok(());
         }
-        "demo" | "doom" | "orbit" => 1.,
+        "demo" | "doom" | "orbit" | "quake" => 1.,
         "hl1" => 0.1,
         "remix" => 12.,
         _ => {
-            println!("room-lights pair BRIDGE_IP | bench | demo/doom/hl1/remix/orbit [--live]");
+            println!(
+                "room-lights pair BRIDGE_IP | bench | demo/doom/hl1/quake/remix/orbit [--live]"
+            );
             return Ok(());
         }
     };
@@ -107,7 +109,11 @@ async fn main() -> Result<()> {
     } else {
         None
     };
-    let mut mapping = input::Mapping::<54>::new(b"GameLightsRtProbe3\0");
+    let mut mapping = input::Mapping::<54>::new(if mode == "quake" {
+        b"GameLightsQuakeProbe3\0"
+    } else {
+        b"GameLightsRtProbe3\0"
+    });
     let mut engine = input::Mapping::<52>::new(b"GameLightsDoomProbe2\0");
     let start = Instant::now();
     let mut read = || match &mut demo {

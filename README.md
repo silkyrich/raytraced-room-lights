@@ -87,6 +87,7 @@ Channel IDs print in ascending order. In that order, `positions` accepts vectors
 | Source | Reader mode | Input |
 | --- | --- | --- |
 | [Doom RT](https://github.com/silkyrich/doom-rt-room-lights) | `doom` | RTGL and optional engine events |
+| [Quake II RTX](https://github.com/silkyrich/quake-rtx-room-lights) | `quake` | Visible emitters and dynamic lights via GameLightsQuakeProbe3 |
 | [Half-Life RT](https://github.com/silkyrich/half-life-rt-room-lights) | `hl1` | RayTracedGL1 and optional engine events |
 | [RTX Remix](https://github.com/silkyrich/rtx-remix-room-lights) | `remix` | Half-Life 2 RTX demo, experimental Portal guides |
 

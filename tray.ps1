@@ -4,7 +4,7 @@ param(
     [string]$ConfigDir,
     [string]$Godot = "",
     [switch]$SelfTest,
-    [ValidateSet('off','demo','orbit','doom','hl1','remix')]
+    [ValidateSet('off','demo','orbit','doom','hl1','quake','remix')]
     [string]$InitialMode = 'off'
 )
 $ErrorActionPreference = 'Stop'
@@ -21,13 +21,13 @@ $lock = [Threading.Mutex]::new($true,$lockName,[ref]$created)
 $gameSignals = @{}
 if (!$created) {
     $lock.Dispose()
-    if ($InitialMode -in 'doom','hl1') {
+    if ($InitialMode -in 'doom','hl1','quake') {
         $signal = [Threading.EventWaitHandle]::OpenExisting("$lockName.$InitialMode")
         try { [void]$signal.Set() } finally { $signal.Dispose() }
     }
     return
 }
-foreach ($game in 'doom','hl1') {
+foreach ($game in 'doom','hl1','quake') {
     $gameSignals[$game] = [Threading.EventWaitHandle]::new($false,'AutoReset',"$lockName.$game")
 }
 $script:child = $null
@@ -40,7 +40,7 @@ $script:problem = ''
 $script:failed = $false
 $script:lab = $null
 $script:status = 'Off'
-$labels = [ordered]@{orbit='Three orbs';demo='Light Lab';doom='Doom RT';hl1='Half-Life RT';remix='RTX Remix'}
+$labels = [ordered]@{orbit='Three orbs';demo='Light Lab';doom='Doom RT';hl1='Half-Life RT';quake='Quake II RTX';remix='RTX Remix'}
 $icon = [Windows.Forms.NotifyIcon]::new()
 $picture = [Drawing.Bitmap]::new(64,64)
 $graphics = [Drawing.Graphics]::FromImage($picture)
@@ -151,7 +151,7 @@ $timer.add_Tick({try { Update-RoomTray } catch { Show-RoomFailure $_.Exception.M
 try {
     Set-RoomStatus 'Off'
     if ($SelfTest) {
-        foreach ($id in 'orbit','hl1','doom','') {
+        foreach ($id in 'orbit','hl1','doom','quake','') {
             if ($gameSignals.ContainsKey($id)) {
                 $signal = [Threading.EventWaitHandle]::OpenExisting("$lockName.$id")
                 try { [void]$signal.Set() } finally { $signal.Dispose() }

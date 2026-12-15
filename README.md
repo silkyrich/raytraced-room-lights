@@ -20,23 +20,31 @@ Edit the lights under Sources in the scene. The demo projects their colour, ener
 
 ## Play with the light
 
-Start at station 5 in darkness. Try a delayed burst and turn around before it blooms. The source stays where it was placed. Switch on orbit to see two colours cross, combine and pass behind you. Add a flame, paint the floor and step back into the colour. The effects add together before the bridge calculates each lamp's output.
+Start at station 5 in darkness. Try a delayed burst and turn around before it blooms. Continue through the labelled gates for a sweeping overhead beam (6), three moving orbs (7), a flickering flame (8), glowing paint (9) and a heartbeat (0). Each effect starts when you enter and clears when you leave. Press B or C to clear it early. These rooms include flashes and flicker.
 
 | Xbox | Keyboard | Effect |
 | --- | --- | --- |
 | Left / right sticks | WASD / click and move mouse | Move / look |
-| D-pad left or right | 1–5 | Change station and clear effects |
+| D-pad left or right | 1–9, 0 | Enter a room |
 | RT | F | Short warm flash ahead |
 | LT | G | Delayed coloured burst behind you |
 | A | P | Leave a glowing patch on the floor |
 | X | L | Cyan beam sweeps past your head |
-| Y | M | Toggle orbiting red and blue lights |
+| Y | M | Toggle three orbiting lights |
 | LB | V | Toggle a flickering flame |
 | RB | H | Toggle a low-health double heartbeat |
 | B | C | Clear all effects |
 | Menu | Esc | Exit, or release captured mouse first with Esc |
 
 The first connected controller is used. Triggers fire once per squeeze. The optional effects include flashes and flicker. To run the automatic sequence, use `godot --path demo -- --showcase`. To check the controls and emitted lighting data with simulated input, stop the reader and run `godot --headless --path demo --script check.gd`.
+
+## Windows tray and ambient light
+
+After building and pairing, run `./tray.ps1 -Godot "C:\path\to\Godot.exe"` in Windows PowerShell. The three-dot icon starts in Off mode. Select a game to wait for its input, Light Lab to launch the gallery, or Three orbs for standalone ambient lighting. Off stops the reader and releases the entertainment area. It leaves the gallery open. Exit removes the tray icon. The tray does not change startup settings or stop other sync programs.
+
+Use `-Reader` and `-ConfigDir` for custom paths. The Rust CLI also supports `room-lights.exe orbit --live` without Godot. Omit `--live` for a console preview.
+
+The demo and orbit use direct projection. Games retain temporal filtering for noisy samples. The scripted heartbeat starts its wall cue ahead of its visual overlay. In Godot project settings, adjust `room_lights/heartbeat_lead_ms` (default 80) for your room. Set it to zero to compare without a lead. This is a timing offset for one effect, not a general reduction in device latency. Use `godot --path demo -- --pulse-test` for a 12.5-second run.
 
 ## Use your own lights
 

@@ -13,3 +13,6 @@ window/stretch/mode="canvas_items"
 [rendering]
 anti_aliasing/quality/msaa_3d=2
 environment/defaults/default_clear_color=Color(0.008,0.013,0.025,1)
+
+[room_lights]
+heartbeat_lead_ms=80

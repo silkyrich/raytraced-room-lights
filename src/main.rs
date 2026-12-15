@@ -50,11 +50,11 @@ async fn main() -> Result<()> {
             bench();
             return Ok(());
         }
-        "demo" | "doom" => 1.,
+        "demo" | "doom" | "orbit" => 1.,
         "hl1" => 0.1,
         "remix" => 12.,
         _ => {
-            println!("room-lights pair BRIDGE_IP | bench | demo/doom/hl1/remix [--live]");
+            println!("room-lights pair BRIDGE_IP | bench | demo/doom/hl1/remix/orbit [--live]");
             return Ok(());
         }
     };
@@ -63,6 +63,16 @@ async fn main() -> Result<()> {
         return Err("Unknown option".into());
     }
     ctrlc::set_handler(|| RUN.store(false, Ordering::Relaxed))?;
+    // A tray-owned reader shuts down when its parent closes the pipe, even
+    // while waiting for a game. Ordinary console launches still use Ctrl+C.
+    let tray = std::env::var("ROOM_LIGHTS_TRAY").as_deref() == Ok("1");
+    if tray {
+        std::thread::spawn(|| {
+            let mut line = String::new();
+            let _ = std::io::stdin().read_line(&mut line);
+            RUN.store(false, Ordering::Relaxed);
+        });
+    }
     let cfg: Settings = if live {
         serde_json::from_slice(&std::fs::read("config.json")?)?
     } else {
@@ -78,7 +88,9 @@ async fn main() -> Result<()> {
     };
     let mut mapping = input::Mapping::<54>::new(b"GameLightsRtProbe3\0");
     let mut engine = input::Mapping::<52>::new(b"GameLightsDoomProbe2\0");
+    let start = Instant::now();
     let mut read = || match &mut demo {
+        _ if mode == "orbit" => Some(orbit(start.elapsed().as_secs_f32())),
         Some(d) => d.read(),
         None => mapping.read().and_then(input::decode),
     };
@@ -117,6 +129,9 @@ async fn main() -> Result<()> {
             None
         };
         let mut last = Instant::now();
+        if live {
+            eprintln!("Streaming {mode}");
+        }
         let mut fresh = last;
         let mut send = last;
         let mut report = last;
@@ -146,7 +161,12 @@ async fn main() -> Result<()> {
             for (i, lamp) in lamps.iter_mut().enumerate() {
                 let gain = cfg.brightness.clamp(0., 1.)
                     * cfg.gains.get(i).copied().unwrap_or(1.).clamp(0., 1.);
-                rgb[i] = lamp.step(&sh, scale, dt, events).map(|v| v * gain);
+                let colour = if matches!(mode, "demo" | "orbit") {
+                    lamp.direct(&sh)
+                } else {
+                    lamp.step(&sh, scale, dt, events)
+                };
+                rgb[i] = colour.map(|v| v * gain);
             }
             if now >= send {
                 if let (Some(b), Some(s)) = (&bridge, &socket) {
@@ -154,9 +174,13 @@ async fn main() -> Result<()> {
                     hue::send(s, &buf).await?;
                     seq = seq.wrapping_add(1);
                 }
-                send = now + Duration::from_millis(20);
+                let interval = Duration::from_millis(20);
+                send += interval;
+                if send <= now {
+                    send = now + interval;
+                }
             }
-            if now >= report {
+            if !tray && now >= report {
                 println!("{rgb:.2?}");
                 report = now + Duration::from_millis(500);
             }

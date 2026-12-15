@@ -91,7 +91,14 @@ pub struct Demo {
 }
 impl Demo {
     pub fn open() -> std::io::Result<Self> {
-        let socket = UdpSocket::bind("127.0.0.1:39816")?;
+        Self::bind(39816)
+    }
+    #[cfg(test)]
+    pub fn address(&self) -> std::net::SocketAddr {
+        self.socket.local_addr().unwrap()
+    }
+    pub fn bind(port: u16) -> std::io::Result<Self> {
+        let socket = UdpSocket::bind(("127.0.0.1", port))?;
         socket.set_nonblocking(true)?;
         Ok(Self {
             socket,

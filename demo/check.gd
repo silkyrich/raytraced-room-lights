@@ -34,17 +34,21 @@ func packet() -> PackedByteArray:
 	return buf
 
 func run():
-	if listener.bind(39816,"127.0.0.1") != OK:
-		push_error("Close any demo reader first")
+	if listener.bind(0,"127.0.0.1") != OK:
+		push_error("Cannot bind a local test socket")
 		quit(1)
 		return
 	scene = load("res://gallery.tscn").instantiate()
+	scene.port = listener.get_local_port()
 	root.add_child(scene)
 	await process_frame
 	scene.set_process(false)
 	scene.pad = 0
 	button(JOY_BUTTON_DPAD_LEFT)
-	check(scene.camera.position.z == -28,"Wrap to blackout")
+	scene._process(0.001)
+	check(scene.camera.position.z == -63 and scene.fx.active.has("health"),"Wrap to pulse")
+	scene.jump(4)
+	scene._process(0.001)
 	var dark := packet()
 	check(dark.size()==216 and dark.slice(20,212).count(0)==192,"Dark")
 	axis(JOY_AXIS_TRIGGER_LEFT,0.9)
@@ -75,9 +79,15 @@ func run():
 	button(JOY_BUTTON_LEFT_SHOULDER)
 	button(JOY_BUTTON_RIGHT_SHOULDER)
 	scene.fx.tick(0.12,scene.camera.position)
+	check(scene.fx.wall_heart>0.9 and scene.fx.heart<scene.fx.wall_heart,"Heartbeat wall lead")
+	scene.fx.tick(scene.fx.lead,scene.camera.position)
 	check(scene.fx.fire.visible and scene.fx.heart>0.9,"Flame and pulse")
 	button(JOY_BUTTON_B)
 	check(packet().slice(20,212).count(0)==192,"Clear")
+	for station in range(5,10):
+		button(JOY_BUTTON_DPAD_RIGHT)
+		scene._process(0.02)
+		check(scene.current == station and scene.fx.describe()!="","Experience "+str(station+1))
 	button(JOY_BUTTON_DPAD_RIGHT)
 	axis(JOY_AXIS_LEFT_Y,-0.65)
 	axis(JOY_AXIS_RIGHT_X,0.7)

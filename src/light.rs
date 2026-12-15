@@ -1,5 +1,37 @@
 pub type V = [f32; 3];
 pub type Sh = [V; 16];
+
+// Three broad sources in the same level frame as the game probes.
+// A slow vertical wave brings each colour over the ceiling in turn.
+pub fn orbit(seconds: f32) -> Sh {
+    let mut out = [[0.; 3]; 16];
+    let phase = seconds * std::f32::consts::TAU / 14.;
+    for (i, rgb) in [[1., 0.025, 0.13], [0.01, 0.66, 1.], [1., 0.52, 0.015]]
+        .into_iter()
+        .enumerate()
+    {
+        let offset = i as f32 * std::f32::consts::TAU / 3.;
+        let angle = phase + offset + 0.32 * (phase * 0.5 + offset).sin();
+        let elevation = 0.28 + 0.73 * (phase + offset).sin();
+        let dir = [
+            angle.sin() * elevation.cos(),
+            angle.cos() * elevation.cos(),
+            elevation.sin(),
+        ];
+        for (j, w) in basis(dir).iter().enumerate() {
+            let spread = match j {
+                0 => 1.,
+                1..=3 => 0.86,
+                4..=8 => 0.57,
+                _ => 0.28,
+            };
+            for k in 0..3 {
+                out[j][k] += 0.52 * w * spread * rgb[k];
+            }
+        }
+    }
+    out
+}
 pub const AXES: [V; 6] = [
     [-1., 0., 0.],
     [1., 0., 0.],
@@ -84,13 +116,24 @@ impl Lamp {
             previous: None,
         }
     }
-    pub fn step(&mut self, sh: &Sh, gain: f32, dt: f32, events: Option<Events>) -> V {
+    fn project(&self, sh: &Sh, gain: f32) -> V {
         let mut rgb = [0.; 3];
         for (w, row) in self.weights.iter().zip(sh) {
             for k in 0..3 {
                 rgb[k] += w * row[k] * gain;
             }
         }
+        rgb
+    }
+    // Analytic inputs have no Monte Carlo noise. Skip temporal filtering.
+    pub fn direct(&self, sh: &Sh) -> V {
+        let rgb = self.project(sh, 1.);
+        let top = peak(rgb);
+        let lit = (top / (top + 0.1)).powf(0.9);
+        rgb.map(|v| lit * (v / top.max(1e-6)).clamp(0., 1.).powf(1.6))
+    }
+    pub fn step(&mut self, sh: &Sh, gain: f32, dt: f32, events: Option<Events>) -> V {
+        let rgb = self.project(sh, gain);
         let top = peak(rgb);
         let ease = |rate: f32| 1. - (-dt * rate).exp();
         let reference = self.level.max(1.5 * peak(sh[0]) * 0.282095 * gain) + 0.025;

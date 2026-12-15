@@ -4,33 +4,3 @@
 
 [node name="Gallery" type="Node3D"]
 script = ExtResource("1")
-
-[node name="Sources" type="Node3D" parent="."]
-
-[node name="Amber" type="OmniLight3D" parent="Sources"]
-position = Vector3(0,3.55,0)
-light_color = Color(1,0.82,0.52,1)
-light_energy = 11.0
-omni_range = 6.5
-shadow_enabled = true
-
-[node name="Crimson" type="OmniLight3D" parent="Sources"]
-position = Vector3(-2.7,1.7,-7)
-light_color = Color(1,0.025,0.012,1)
-light_energy = 11.0
-omni_range = 6.5
-shadow_enabled = true
-
-[node name="Ice" type="OmniLight3D" parent="Sources"]
-position = Vector3(2.7,1.7,-14)
-light_color = Color(0.01,0.76,1,1)
-light_energy = 11.0
-omni_range = 6.5
-shadow_enabled = true
-
-[node name="White" type="OmniLight3D" parent="Sources"]
-position = Vector3(0,3.55,-21)
-light_color = Color(0.93,0.98,1,1)
-light_energy = 11.0
-omni_range = 6.5
-shadow_enabled = true

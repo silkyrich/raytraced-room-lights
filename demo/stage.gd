@@ -1,0 +1,536 @@
+extends Node3D
+
+const TITLES = ["Chroma", "Borrowed light", "Firefly", "Echo lake", "Afterimage", "Laser harp", "Orrery", "Cinders", "Pigment", "Pulse"]
+const NOTES = [
+	"Walk up to the wall. Block a beam and watch the shadow change colour.",
+	"The spotlight stays white. Change the surface and watch the room borrow its colour.",
+	"Follow the glow. Hold the firefly in the centre for one second. Catch five.",
+	"Walk across the water. Stand still and wait for your footsteps to return.",
+	"Watch the turquoise disc turn grey. Does your eye invent a new colour?",
+	"Walk through the strings. Each one plays a different colour and note.",
+	"Stand inside the orbits. Follow one colour as it climbs behind you.",
+	"Turn your back to the fire. Feel the warmth move to the other side.",
+	"Leave pools of light. Walk back through your own palette.",
+	"A double heartbeat compares the glow on the wall with the screen."
+]
+const TONES = ["ff526a","ff7034","adff63","37e4ff","9184ff","eb53ff","ffc467","ff6931","43dcca","ff274a"]
+const PALETTE = ["ea152a","f3f3f3","165dff","1fd290","ff9e18"]
+const MATERIALS = ["Vermilion","Porcelain","Ultramarine","Jade","Ochre"]
+const MIX = ["Dark","Red","Green","Yellow","Blue","Magenta","Cyan","White"]
+const DELTAS = [7,5,3,6,1,2,4]
+var id := 0
+var age := 0.0
+var accent: Color
+var rim: Material
+var slate: Material
+var brass: Material
+var lights: Array[Node] = []
+var surface: ShaderMaterial
+var heads := PackedVector3Array()
+var targets := PackedVector3Array()
+var lens: Array[MeshInstance3D] = []
+var shafts: Array[SpotLight3D] = []
+var bounce: Array[OmniLight3D] = []
+var pearl: MeshInstance3D
+var reflectors: Array[MeshInstance3D] = []
+var data := PackedVector3Array()
+var energy := PackedVector3Array()
+var screen_power := Vector3.ZERO
+var variant := 0
+var extra := ""
+var cue := ""
+var last_pos := Vector3.ZERO
+var echoes: Array[Vector4] = []
+var colours: Array[Vector3] = []
+var foot := 0
+var fly: OmniLight3D
+var fly_dir := 0.0
+var hold := 0.0
+var catches := 0
+var celebration := -10.0
+var flight := 0.0
+var sparks: Array[MeshInstance3D] = []
+var strings: Array[OmniLight3D] = []
+var last_string := -1
+var struck := -10.0
+var anim: Array[MeshInstance3D] = []
+var blocks: Array[Vector3] = []
+var guide: MeshInstance3D
+var echo_lights: Array[OmniLight3D] = []
+var next_note := 9
+var delay := 0.0
+
+func mat(c: Color, glow := 0.0, metal := 0.0, rough := 0.42) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.metallic = metal
+	m.roughness = rough
+	if glow > 0.0:
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = glow
+	return m
+
+func shape(mesh: PrimitiveMesh, p: Vector3, material: Material) -> MeshInstance3D:
+	var obj := MeshInstance3D.new()
+	obj.mesh = mesh
+	obj.position = p
+	obj.material_override = material
+	add_child(obj)
+	if material is StandardMaterial3D and material.emission_enabled:
+		obj.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return obj
+
+func box(p: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	return shape(mesh,p,material)
+
+func orb(p: Vector3,r: float,material: Material) -> MeshInstance3D:
+	var mesh := SphereMesh.new()
+	mesh.radius = r
+	mesh.height = 2*r
+	mesh.radial_segments = 32 if r>0.08 else 8
+	mesh.rings = 18 if r>0.08 else 4
+	return shape(mesh,p,material)
+
+func ring(p: Vector3,r: float,w: float,material: Material) -> MeshInstance3D:
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = r-w
+	mesh.outer_radius = r+w
+	mesh.rings = 96
+	mesh.ring_segments = 8
+	return shape(mesh,p,material)
+
+func cylinder(p: Vector3,r: float,h: float,material: Material) -> MeshInstance3D:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius=r
+	mesh.bottom_radius=r
+	mesh.height=h
+	return shape(mesh,p,material)
+
+func omni(p: Vector3,c: Color,power: float,r: float,probe := true) -> OmniLight3D:
+	var l := OmniLight3D.new()
+	l.position=p
+	l.light_color=c
+	l.light_energy=power
+	l.omni_range=r
+	add_child(l)
+	if probe: lights.append(l)
+	return l
+
+func sign_text(p:Vector3,s:String,size:float,tint:Color) -> Label3D:
+	var label := Label3D.new()
+	label.text=s
+	label.position=p
+	label.font_size=62
+	label.pixel_size=size/62.
+	label.modulate=tint
+	label.outline_size=5
+	add_child(label)
+	return label
+
+func gate(side: int):
+	var dest := posmod(id+side,10)
+	var tint := Color(TONES[dest])
+	var trim := mat(tint,2.5)
+	var x := 9.7*side
+	box(Vector3(x,2.6,-9),Vector3(3.5,5.2,0.4),slate)
+	for j in range(3):
+		var z := -8.79+0.22*j
+		var w := 1.05+0.15*j
+		for k in [-1,1]:
+			box(Vector3(x+k*w,1.92,z),Vector3(0.03,3.84,0.03),trim)
+		box(Vector3(x,3.84,z),Vector3(w*2,0.03,0.03),trim)
+	sign_text(Vector3(x,4.44,-8.62),"%02d   /   %s"%[dest+1,TITLES[dest].to_upper()],0.244,tint)
+	var desc := sign_text(Vector3(x,1.92,-8.54),NOTES[dest],0.133,Color.WHITE)
+	desc.width=846
+	desc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	omni(Vector3(x,1.4,-7.65),tint,1.8,4.0,false)
+
+func build(room: int):
+	id=room
+	accent=Color(TONES[id])
+	rim=mat(accent,1.6)
+	slate=mat(Color("282937"),0.,0.36,0.32)
+	brass=mat(Color("c09a67"),0.025,0.8,0.28)
+	var plaster := mat(Color("98959d") if id<=1 else Color("343044"),0.,0.07,0.54)
+	var floor_mat := mat(Color("767583") if id<=1 else Color("41445c"),0.,0.48,0.25)
+	for a in range(-6,6):
+		for b in range(-5,7):
+			box(Vector3(a*2+1,-0.105,b*2+1),Vector3(1.984,0.2,1.984),floor_mat)
+	box(Vector3(0,6,-10.2),Vector3(25,12,0.3),slate)
+	box(Vector3(0,6,14),Vector3(25,12,0.3),slate)
+	for side in [-1,1]:
+		gate(side)
+		for j in 12:
+			var z := j*2.0-9
+			var w := 0.36 if id in [0,1,5] else 0.8
+			box(Vector3(11.95*side,5.5,z),Vector3(w,11.,1.92),plaster)
+			box(Vector3(11.55*side,5.5,z-0.96),Vector3(0.65,11.,0.14),brass)
+			var h := 2.6+2*sin(j*0.6+id)
+			box(Vector3(11.17*side,2+h/2,z-0.96),Vector3(0.04,h,0.05),rim)
+		for i in 16:
+			var p := Vector3(side*(5.8+i*0.24),0.005,5.0-i*0.77)
+			box(p,Vector3(0.07,0.012,0.33),rim).rotation.y=-side*0.3
+	for j in 15:
+		var x := (j-7)*1.6
+		box(Vector3(x,11.4,-3),Vector3(0.25,1.8,18),slate)
+		if j%2==0:
+			box(Vector3(x,10.48,-3),Vector3(0.04,0.04,17),rim)
+	for j in 6:
+		var r := 2.6+j*1.25
+		ring(Vector3(0,0.012,1),r,0.018,brass if j%3 else rim)
+	if id<=1:
+		build_screen()
+	else:
+		build_space()
+
+func build_screen():
+	surface=ShaderMaterial.new()
+	surface.shader=preload("res://canvas.gdshader")
+	box(Vector3(0,5.1,-8.08),Vector3(15.6,10.2,0.16),surface)
+	box(Vector3(0,0.11,-7.91),Vector3(15.6,0.22,0.12),brass)
+	var ivory := mat(Color("e2dfd5"),0.015,0.0,0.29)
+	pearl=orb(Vector3(0,3.4,-3.65),0.93,ivory)
+	for side in [-1,1]:
+		for j in 3:
+			var p := Vector3(side*(3.25+j*0.72),0,-4.5+j*0.38)
+			var h := 0.27+0.37*j
+			cylinder(p+Vector3.UP*h/2,0.47,h,ivory)
+			ring(p+Vector3.UP*h,0.458,0.021,brass)
+			reflectors.append(orb(p+Vector3.UP*(h+0.45),0.43,ivory))
+			blocks.append(Vector3(p.x,p.z,0.73))
+	for i in 3:
+		var p := Vector3((i-1)*4.2,5.6 if i==1 else 2.65,2.5)
+		var q := Vector3((i-1)*2.,5.4 if i==1 else 3.85,-8.)
+		heads.append(p)
+		targets.append(q)
+		var c := [Color("ff001e"),Color("00ff42"),Color("123fff")][i] as Color
+		if id==1: c=Color.WHITE
+		var spot := SpotLight3D.new()
+		add_child(spot)
+		spot.position=p
+		spot.look_at(q)
+		spot.light_color=c
+		spot.light_energy=75
+		spot.spot_range=12
+		spot.spot_angle=20
+		spot.spot_angle_attenuation=0.32
+		spot.light_volumetric_fog_energy=0.55
+		spot.shadow_enabled=true
+		shafts.append(spot)
+		lens.append(orb(p,0.22,mat(c,5.)))
+		var body := cylinder(p+Vector3.UP*(11-p.y)/2,0.024,11-p.y,brass)
+		if id==1 and i!=1: body.hide()
+		bounce.append(omni(Vector3((i-1)*3.7,2.2,-5.3),Color.WHITE,0,13,false))
+	surface.set_shader_parameter("sources",heads)
+	surface.set_shader_parameter("centres",targets)
+	surface.set_shader_parameter("white_beam",id==1)
+	refresh()
+
+func refresh():
+	var mask: int = DELTAS[variant%7] if id==0 else 2
+	var pigment := Color.WHITE if id==0 else Color(PALETTE[variant%5])
+	surface.set_shader_parameter("mask",mask)
+	surface.set_shader_parameter("pigment",pigment)
+	for i in 3:
+		shafts[i].visible=(mask & (1<<i))!=0
+		lens[i].visible=shafts[i].visible
+	extra = ("RGB    /    "+MIX[mask] if id==0 else "WHITE BEAM    /    "+MATERIALS[variant%5])
+	cue="Switch beams" if id==0 else "Change wall"
+
+func ball(a: Vector3,d: Vector3,c: Vector3,r: float) -> float:
+	var u := clampf((c-a).dot(d)/d.length_squared(),0.,1.)
+	return smoothstep(r-0.04,r+0.04,(a+d*u).distance_to(c))
+
+# Evaluate the same projected irradiance as the visible screen. The oriented
+# patches subtend different solid angles as the observer moves around them.
+func sample_screen(pos: Vector3):
+	surface.set_shader_parameter("head",pos)
+	surface.set_shader_parameter("pearl",pearl.position)
+	var albedo := Color.WHITE if id==0 else Color(PALETTE[variant%5]).srgb_to_linear()
+	var sums := [Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
+	data.clear()
+	energy.clear()
+	for row in 11:
+		for col in 18:
+			var q := Vector3((col-8.5)*0.865,0.46+row*0.92,-8)
+			var rgb := Vector3.ZERO
+			for i in 3:
+				if not shafts[i].visible: continue
+				var a := heads[i]
+				var d := q-a
+				var axis := (targets[i]-a).normalized()
+				var v := smoothstep(0.936,0.953,d.normalized().dot(axis))
+				if v<=0.: continue
+				v *= -d.normalized().z*150./d.length_squared()
+				v *= ball(a,d,pearl.position,0.93)*ball(a,d,pos,0.29)
+				var b := a+d*clampf((pos.z-a.z)/d.z,0.,1.)
+				v *= maxf(smoothstep(0.44,0.51,absf(b.x-pos.x)),smoothstep(1.34,1.49,b.y))
+				rgb[i]=v
+			if id==1: rgb=Vector3.ONE*rgb.y
+			rgb *= Vector3(albedo.r,albedo.g,albedo.b)
+			if rgb.length_squared()<0.00001: continue
+			sums[col/6]+=rgb
+			data.append(q)
+			var delta := pos-q
+			energy.append(rgb*0.7958*maxf(0.,delta.normalized().z)/maxf(0.4,delta.length_squared()))
+	screen_power=sums[0]+sums[1]+sums[2]
+	for i in 3:
+		var flux: Vector3 = sums[i]/36.
+		var peak := maxf(0.001,flux[flux.max_axis_index()])
+		var hue := flux/peak
+		bounce[i].light_color = Color(hue.x,hue.y,hue.z).linear_to_srgb()
+		bounce[i].light_energy = peak*7.5
+func build_space():
+	var sky := mat(Color("96bee3"),2.4)
+	var rng := RandomNumberGenerator.new()
+	rng.seed=715+id
+	for n in 165:
+		var p := Vector3(rng.randf_range(-11,11),rng.randf_range(0.15,10),-9.55)
+		orb(p,rng.randf_range(0.008,0.034),sky if n%3 else rim)
+	match id:
+		2:
+			fly=omni(Vector3(0,2,-2),accent,12,16)
+			var core := orb(fly.position,0.17,mat(Color("d5ff68"),7))
+			core.reparent(fly)
+			for i in 24:
+				sparks.append(orb(fly.position,0.07,rim))
+			for i in 18:
+				var a := i*TAU/18.
+				var p := Vector3(7.9*sin(a),0,7.9*cos(a)+1)
+				var h := rng.randf_range(1,5)
+				cylinder(p+Vector3.UP*h/2,0.14,h,slate)
+				ring(p+Vector3.UP*h,0.16,0.025,rim)
+				blocks.append(Vector3(p.x,p.z,0.43))
+			release_fly(0.,false)
+		3:
+			surface=ShaderMaterial.new()
+			surface.shader=preload("res://pool.gdshader")
+			box(Vector3(0,0.026,2),Vector3(23,0.02,23),surface)
+			for i in 6:
+				echoes.append(Vector4(0,0,0,0))
+				colours.append(Vector3.ZERO)
+				echo_lights.append(omni(Vector3.ZERO,accent,0,8,false))
+			wave(Vector3(-3.6,1.75,-1.8))
+			wave(Vector3(3.6,1.75,0.7))
+			for i in 13:
+				var y := 1.5+0.31*i
+				var r := sqrt(4.3-pow(y-3.55,2))
+				box(Vector3(0,y,-9),Vector3(2*r,0.21,0.2),mat(Color("fd5171").lerp(Color("ffb36b"),i/13.),2))
+			cue="Send a wave"
+		4:
+			guide=orb(Vector3(0,2,-7),1.26,mat(Color("18dcca"),1.2))
+			guide.hide()
+			cue="Start afterimage"
+			fly=omni(guide.position+Vector3.BACK,Color("18dcca"),0,20)
+		5:
+			for i in 9:
+				var c := Color.from_hsv(i/10.,0.86,1)
+				var x := (i-4)*1.48
+				var z := -1.8+0.046*x*x
+				var line := cylinder(Vector3(x,5,z),0.027,10,mat(c,2.6))
+				anim.append(line)
+				strings.append(omni(Vector3(x,1.2,z),c,1.7,6.5))
+				ring(Vector3(x,0.055,z),0.58,0.035,mat(c,2))
+			cue="Play the scale"
+		6:
+			for i in 8:
+				var shell := ring(Vector3(0,3.4,0),3.8+i*0.57,0.034,brass if i%2 else mat(Color("7585cc"),1.5))
+				anim.append(shell)
+			omni(Vector3(0,6,0),Color("4b5fae"),8,14,false)
+		7:
+			for i in 40:
+				var a := i*TAU/40.
+				var p := Vector3(sin(a)*8.2,0,cos(a)*8.2)
+				var h := 3+2*sin(a*5)+1.4*cos(a*9)
+				if absf(p.x)<2.1 or (absf(p.x)>4 and p.z< -3):continue
+				var pillar := cylinder(p+Vector3.UP*h/2,0.54,h,slate)
+				pillar.mesh.radial_segments=6
+				blocks.append(Vector3(p.x,p.z,0.84))
+			for i in 90:
+				sparks.append(orb(Vector3.ZERO,rng.randf_range(0.012,0.046),mat(Color("ff631c"),3.5)))
+			cylinder(Vector3(0,0.26,0),1.42,0.52,slate)
+			ring(Vector3(0,0.53,0),1.39,0.045,brass)
+			blocks.append(Vector3(0,0,1.68))
+			for i in 9:
+				anim.append(orb(Vector3.ZERO,0.19,mat(Color("ff4710").lerp(Color("ffbd3b"),i/9.),2.8)))
+		8:
+			for i in 22:
+				var p := Vector3(sin(i*1.32)*6.6,2.4+sin(i)*1.85,-7)
+				var hoop := ring(p,1.4,0.1,mat(Color.from_hsv(i/22.,0.91,1),1.6))
+				hoop.rotation.x=PI/2
+				anim.append(hoop)
+		9:
+			for i in 9:
+				var hoop := ring(Vector3(0,2.4,-1-i*0.93),2.68,0.055,mat(Color("ee1645"),0.17))
+				hoop.rotation.x=PI/2
+				anim.append(hoop)
+
+func release_fly(yaw: float,behind: bool):
+	fly_dir = yaw+(2.28 if catches%2==0 else -2.28) if behind else 0.32
+	hold=0
+	flight=age
+
+func wave(p: Vector3):
+	var c := Color.from_hsv(fmod(0.53+foot*0.119,1.0),0.95,1).srgb_to_linear()
+	colours[foot%6]=Vector3(c.r,c.g,c.b)
+	echoes[foot%6]=Vector4(p.x,p.z,0,1)
+	foot+=1
+	last_pos=p
+
+func action(pos: Vector3, yaw: float):
+	variant+=1
+	match id:
+		0,1:refresh()
+		2:
+			celebration=-10.
+			release_fly(yaw,true)
+		3:wave(pos)
+		4:
+			delay=age+5
+			guide.show()
+		5:
+			struck=age
+			next_note=0
+
+func lake(pos: Vector3,dt: float):
+	if pos.distance_to(last_pos)>1.95: wave(pos)
+	for i in 6:
+		if echoes[i].w<=0.:continue
+		echoes[i].z+=dt*4.6
+		echoes[i].w=clampf((17.-echoes[i].z)/11.,0.,1.)
+		var col := colours[i]
+		var r := 8.5-absf(8.5-echoes[i].z)
+		var p := Vector3(echoes[i].x,0.23,echoes[i].y)
+		echo_lights[i].position=p
+		echo_lights[i].light_color=Color(col.x,col.y,col.z).linear_to_srgb()
+		echo_lights[i].light_energy=echoes[i].w*2.4
+		for j in 24:
+			var a := TAU*j/24.
+			var q := p+Vector3(sin(a)*r,0,cos(a)*r)
+			if absf(q.x)>11.5 or q.z< -9.5 or q.z>13.5: continue
+			data.append(q)
+			energy.append(col*echoes[i].w*(0.26+0.1*r)/maxf(1.,q.distance_squared_to(pos)))
+	var visual := echoes.duplicate()
+	for k in 6:visual[k].z=8.5-absf(8.5-visual[k].z)
+	surface.set_shader_parameter("waves",visual)
+	surface.set_shader_parameter("tones",colours)
+
+func tick(dt: float,pos: Vector3,look: Vector3,yaw: float,fx):
+	age+=dt
+	if id<=1:
+		pearl.position=Vector3(sin(age*0.73)*2.1,3.44+sin(age)*0.56,-3.65)
+		sample_screen(pos)
+		return
+	data.clear()
+	energy.clear()
+	match id:
+		2:
+			if age-celebration < 4.:
+				var u := (age-celebration)/4.
+				extra="FIVE CAUGHT     /     A sky full of fireflies"
+				fly.light_energy=0
+				for i in sparks.size():
+					var a := TAU*i/24.+u*PI
+					var dist := 1.+5.*u
+					var q := pos+Vector3(cos(a)*dist,sin(PI*u)*3.+sin(i*2.4)*0.8,sin(a)*dist)
+					var c := Color.from_hsv(fmod(i/24.+u,1.),0.85,1.)
+					sparks[i].position=q
+					sparks[i].scale=Vector3.ONE*(1.25-0.65*u)
+					if sparks[i].material_override==fly.get_child(0).material_override:
+						sparks[i].material_override=mat(c,3.)
+					sparks[i].material_override.emission=c
+					data.append(q)
+					var linear := c.srgb_to_linear()
+					energy.append(Vector3(linear.r,linear.g,linear.b)*0.23*(1.-u))
+				return
+			var a := fly_dir+0.38*sin((age-flight)*0.85)
+			var radius := 4.8+0.7*sin(age*1.32)
+			fly.position=Vector3(-radius*sin(a),2.38+sin(age*1.7)*0.86,1-radius*cos(a))
+			fly.light_energy=17+6*sin(age*3)
+			var aligned := look.dot(pos.direction_to(fly.position))>0.976
+			hold=clampf(hold+dt*(1. if aligned else -1.8),0.,1.1)
+			if hold>1.:
+				catches+=1
+				chime(catches+3)
+				if catches%5==0:celebration=age
+				release_fly(yaw,true)
+				fly.light_color=Color.from_hsv(fmod(catches*0.38+0.2,1.),0.92,1)
+				fly.get_child(0).material_override=mat(fly.light_color,7)
+			for i in range(sparks.size()-1,0,-1):
+				sparks[i].position=sparks[i].position.lerp(sparks[i-1].position,minf(1,dt*28))
+				sparks[i].scale=Vector3.ONE*(1.-i/24.)
+				sparks[i].material_override=fly.get_child(0).material_override
+			sparks[0].position=fly.position
+			sparks[0].material_override=fly.get_child(0).material_override
+			extra="CAUGHT   %d / 5     %s"%[catches%5,"●".repeat(int(hold*10))+"·".repeat(10-int(hold*10))]
+			cue="Release it behind you"
+		3:lake(pos,dt)
+		4:
+			if delay>0:
+				guide.visible=age<delay+2.
+				var green := age<delay
+				guide.material_override.albedo_color=Color("18dcca") if green else Color("999999")
+				guide.material_override.emission=guide.material_override.albedo_color
+				fly.light_color=guide.material_override.albedo_color
+				fly.light_energy=18 if green else (5 if guide.visible else 0)
+				extra="Hold your gaze on the disc" if green else ("What colour do you see?" if guide.visible else "")
+				if not guide.visible:delay=0
+		5:
+			if next_note < 9 and age-struck>=next_note*0.17:
+				chime(next_note)
+				next_note+=1
+			var key := -1
+			for i in strings.size():
+				var p := strings[i].position
+				var distance := Vector2(p.x-pos.x,p.z-pos.z).length()
+				var intensity := exp(-distance*distance*1.55)
+				if distance<0.71: key=i
+				if age-struck<2: intensity=maxf(intensity,exp(-pow((age-struck-i*0.17)/0.145,2)))
+				strings[i].light_energy=1.25+14*intensity
+				anim[i].scale.x=1+6*intensity
+				anim[i].scale.z=1+6*intensity
+			if key>=0 and key!=last_string:chime(key)
+			last_string=key
+		6:
+			for i in anim.size():
+				anim[i].rotation=Vector3(0.3+sin(age*0.26+i)*0.57,age*0.19+i*1.52,cos(age*0.19+i)*0.62)
+		7:
+			for i in sparks.size():
+				var t := fmod(i*0.127+age*(0.22+0.12*sin(i)),1.)
+				sparks[i].position=Vector3(sin(i+age)*(.25+t),1+t*5,cos(i*0.88+age)*0.84)
+				sparks[i].scale=Vector3.ONE*(1.-t)
+				sparks[i].visible=fx.fire.visible
+			for i in anim.size():
+				anim[i].visible=fx.fire.visible
+				anim[i].position=Vector3(0.52*sin(i*2.4),1.12,0.52*cos(i*2.4))
+				anim[i].scale=Vector3(1.5,2.7+1.8*sin(i+age*7),1.5)
+				anim[i].rotation.z=sin(age*3+i)*0.18
+		8:
+			for i in anim.size():anim[i].position.y=3+sin(i+age*0.58)*1.91
+		9:
+			for i in anim.size():
+				anim[i].material_override.emission_energy_multiplier=0.13+3.6*fx.heart
+				anim[i].scale=Vector3.ONE*(1.+0.1*fx.heart)
+func chime(index: int):
+	if DisplayServer.get_name()=="headless" or "--plates" in OS.get_cmdline_user_args(): return
+	var note := AudioStreamWAV.new()
+	note.mix_rate=22050
+	note.format=AudioStreamWAV.FORMAT_16_BITS
+	var freq := 220.*pow(2.,float([0,3,5,7,10,12,15,17,19][index%9])/12.)
+	var pcm := PackedByteArray()
+	pcm.resize(44100)
+	for i in 22050:
+		var t := i/22050.
+		var a := TAU*freq*t
+		var sample := (sin(a)+0.26*sin(a*2.01)*exp(-4*t)+0.09*sin(a*3.99))*minf(t*240,1.)*exp(-5.2*t)
+		pcm.encode_s16(2*i,int(sample*8100))
+	note.data=pcm
+	var player := AudioStreamPlayer.new()
+	player.stream=note
+	player.volume_db=-7
+	add_child(player)
+	player.finished.connect(player.queue_free)
+	player.play()

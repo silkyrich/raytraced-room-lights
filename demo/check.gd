@@ -46,7 +46,7 @@ func run():
 	scene.pad = 0
 	button(JOY_BUTTON_DPAD_LEFT)
 	scene._process(0.001)
-	check(scene.camera.position.z == -63 and scene.fx.active.has("health"),"Wrap to pulse")
+	check(scene.current == 9 and scene.fx.active.has("health"),"Wrap to pulse")
 	scene.jump(4)
 	scene._process(0.001)
 	var dark := packet()
@@ -92,5 +92,61 @@ func run():
 	axis(JOY_AXIS_LEFT_Y,-0.65)
 	axis(JOY_AXIS_RIGHT_X,0.7)
 	scene._process(0.1)
-	check(scene.camera.position.z<0 and scene.yaw<0,"Analog movement and look")
+	check(scene.camera.position.z<5.7 and scene.yaw<0,"Analog movement and look")
+	button(JOY_BUTTON_BACK)
+	scene.jump(0)
+	for k in 4:
+		scene._process(0.02)
+		var rgb: Color = scene.swatches[1].color
+		var mask: int = scene.stage.DELTAS[k]
+		check((rgb.r>0.12)==bool(mask&1) and (rgb.g>0.12)==bool(mask&2) and (rgb.b>0.12)==bool(mask&4),"Additive "+scene.stage.MIX[mask])
+		button(JOY_BUTTON_DPAD_UP)
+	scene.jump(0)
+	scene.stage.sample_screen(Vector3(0,1.75,5))
+	var full: float = scene.stage.screen_power.length()
+	scene.stage.sample_screen(Vector3(0,1.75,-7))
+	check(scene.stage.screen_power.length()<full,"Player casts shadow")
+	scene.jump(1)
+	scene._process(0.02)
+	var red: Color = scene.swatches[1].color
+	check(red.r>0.2 and red.b<0.05,"Red bounce")
+	button(JOY_BUTTON_DPAD_UP)
+	scene._process(0.02)
+	var neutral: Color = scene.swatches[1].color
+	check(abs(neutral.r-neutral.b)<0.01 and neutral.b>0.2,"White bounce")
+	button(JOY_BUTTON_DPAD_UP)
+	scene._process(0.02)
+	check(scene.swatches[1].color.b>0.2 and scene.swatches[1].color.r<0.05,"Blue bounce")
+	axis(JOY_AXIS_LEFT_Y,0)
+	axis(JOY_AXIS_RIGHT_X,0)
+	scene.yaw=PI
+	scene._process(0.02)
+	check(scene.swatches[3].color.b>scene.swatches[1].color.b,"Reflected light behind")
+	scene.jump(2)
+	for i in 70:
+		scene._process(0.016)
+		scene.camera.look_at(scene.stage.fly.position)
+		scene.pitch=scene.camera.rotation.x
+		scene.yaw=scene.camera.rotation.y
+	check(scene.stage.catches==1,"Firefly captured")
+	for i in 286:
+		scene._process(0.016)
+		scene.camera.look_at(scene.stage.fly.position)
+		scene.pitch=scene.camera.rotation.x
+		scene.yaw=scene.camera.rotation.y
+	check(scene.stage.catches==5 and scene.stage.data.size()==24,"Firefly finale")
+	scene.jump(3)
+	scene._process(0.1)
+	check(scene.stage.data.size()>0 and packet().decode_float(24)>0,"Ripples")
+	scene.jump(4)
+	button(JOY_BUTTON_DPAD_UP)
+	scene._process(0.1)
+	check(scene.stage.guide.visible and packet().decode_float(24)>0,"Opponent colour")
+	scene.jump(5)
+	button(JOY_BUTTON_DPAD_UP)
+	scene._process(0.1)
+	check(scene.stage.next_note==1,"Harp")
+	scene.camera.position=Vector3(9.7,1.75,-7.4)
+	scene._process(0.1)
+	check(scene.current==6,"Walk through gate")
 	quit(1 if failed else 0)

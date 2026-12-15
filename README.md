@@ -2,7 +2,7 @@
 
 Turn light arriving at the player into directional Philips Hue Entertainment colours. A single Windows Rust app handles pairing, lamp placement, smoothing and streaming. Try it in a walkable Godot light lab before building a game.
 
-![Amber, crimson and ice stations in the Light Lab](demo/gallery.png)
+![Red, green and blue beams intersect on the Chroma screen](demo/gallery.png)
 
 ## Try the gallery
 
@@ -14,18 +14,37 @@ cargo build --release --locked
 .\target\release\room-lights.exe demo
 ```
 
-Open `demo/project.godot` in Godot and press F5. The terminal shows six virtual lamps in left, right, front, back, up and down order. Walk with WASD, click to look around or use the arrows. Esc releases the mouse or exits. Keys 1–5 jump to amber overhead, crimson left, ice right, white overhead and darkness. At station 2 turn around to move red to the opposite side. Looking up keeps the room level. Launch Godot with `--path demo -- --tour` for an automatic pass.
+Open `demo/project.godot` in Godot and press F5. Walk through the right gate for the next room or the left gate to go back. The optional light meter previews the incoming light along six axes before real lamp placement, brightness and calibration. Use `godot --path demo -- --tour` for a five-second visit to each room. Several rooms and optional effects contain flashes, flicker or sudden changes in brightness.
 
-Edit the lights under Sources in the scene. The demo projects their colour, energy, range and direction analytically. Reflections, shadows, guide strips and fog are visual only. Game integrations sample the renderer directly. Godot is optional for games.
+## Ten experiments
 
-## Play with the light
+1. **Chroma** — Walk up to the screen and cast a coloured shadow. Switch beams to remove green from white and reveal magenta. Try the other combinations.
+2. **Borrowed light** — Keep the spotlight white and change the material from vermilion to neutral, blue, jade and ochre. Turn around and follow the reflection behind you.
+3. **Firefly** — Centre the firefly for one second. Use the room glow to find where it went and catch it five times.
+4. **Echo lake** — Your footsteps launch expanding rings of light. Stop and wait for their colours to return.
+5. **Afterimage** — Begin in darkness. Start a turquoise disc and see what happens when it turns neutral grey.
+6. **Laser harp** — Walk through nine strings to play a pentatonic scale in colour. The room action plays the sequence.
+7. **Orrery** — Watch three sources trade places and rise above the rotating rings.
+8. **Cinders** — Turn away from the fire and locate its flicker behind you.
+9. **Pigment** — Paint a path and retrace your steps through the overlapping colours.
+10. **Pulse** — Compare the double heartbeat against the wall. The adjustable timing is described below.
 
-Start at station 5 in darkness. Try a delayed burst and turn around before it blooms. Continue through the labelled gates for a sweeping overhead beam (6), three moving orbs (7), a flickering flame (8), glowing paint (9) and a heartbeat (0). Each effect starts when you enter and clears when you leave. Press B or C to clear it early. These rooms include flashes and flicker.
+![Coloured wavefronts on Echo lake](demo/echo.png)
+
+### How the light reaches the room
+
+Chroma and Borrowed light evaluate a single diffuse bounce using 198 wall samples. The screen shader and CPU model share beam geometry, sphere and player shadows, and wall colour. The CPU weights reflected light by patch area, angle and distance, then projects it into the same directional format as the game renderers. The other rooms use analytic lights or sampled wavefronts. Decorative trim, fog and distant scenery are visual only. This is an approximation designed for repeatable experiments. No camera is required.
+
+### Controls
 
 | Xbox | Keyboard | Effect |
 | --- | --- | --- |
 | Left / right sticks | WASD / click and move mouse | Move / look |
 | D-pad left or right | 1–9, 0 | Enter a room |
+| D-pad up | E | Use the room's special action where available |
+| D-pad down | Tab | Toggle the control guide |
+| View | Q | Toggle the six-direction light meter |
+| Right stick click | F11 | Toggle fullscreen |
 | RT | F | Short warm flash ahead |
 | LT | G | Delayed coloured burst behind you |
 | A | P | Leave a glowing patch on the floor |
@@ -33,10 +52,10 @@ Start at station 5 in darkness. Try a delayed burst and turn around before it bl
 | Y | M | Toggle three orbiting lights |
 | LB | V | Toggle a flickering flame |
 | RB | H | Toggle a low-health double heartbeat |
-| B | C | Clear all effects |
+| B | C | Clear optional effects |
 | Menu | Esc | Exit, or release captured mouse first with Esc |
 
-The first connected controller is used. Triggers fire once per squeeze. The optional effects include flashes and flicker. To run the automatic sequence, use `godot --path demo -- --showcase`. To check the controls and emitted lighting data with simulated input, stop the reader and run `godot --headless --path demo --script check.gd`.
+The first connected controller is used. Triggers fire once per squeeze. The optional effects include flashes and flicker. To run the automatic sequence, use `godot --path demo -- --showcase`. To check the controls and emitted lighting data with simulated input, run `godot --headless --path demo --script check.gd`.
 
 ## Windows tray and ambient light
 

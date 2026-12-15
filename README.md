@@ -61,6 +61,10 @@ The first connected controller is used. Triggers fire once per squeeze. The opti
 
 ## Windows tray and ambient light
 
+The Doom and Half-Life repositories include a `play.ps1` launcher. Each selects its game in the running tray or starts the tray if needed. Exit an older tray once after updating. The current tray keeps its own configuration when switching modes. The reader waits for fresh game data before requesting Hue.
+
+Game lighting tracks large changes in colour even when brightness stays constant. Small shifts and dim signals retain smoothing. The optional game event layer directs shot flashes towards the front, leaving more of the ambient colour behind you.
+
 After building and pairing, run `./tray.ps1 -Godot "C:\path\to\Godot.exe"` in Windows PowerShell. The three-dot icon starts in Off mode. Select a game to wait for its input, Light Lab to launch the gallery, or Three orbs for standalone ambient lighting. Off stops the reader and releases the entertainment area. It leaves the gallery open. Exit removes the tray icon. The tray does not change startup settings or stop other sync programs.
 
 Use `-Reader` and `-ConfigDir` for custom paths. The Rust CLI also supports `room-lights.exe orbit --live` without Godot. Omit `--live` for a console preview.

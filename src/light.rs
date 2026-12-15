@@ -88,6 +88,7 @@ pub struct Events {
 pub struct Lamp {
     weights: [f32; 16],
     side: f32,
+    forward: f32,
     level: f32,
     quick: f32,
     colour: V,
@@ -109,6 +110,7 @@ impl Lamp {
         Self {
             weights,
             side: dir[0],
+            forward: dir[1],
             level: 0.,
             quick: 0.,
             colour: [0.; 3],
@@ -149,14 +151,19 @@ impl Lamp {
             self.level = blend(self.level, self.quick, ease(12. + 48. * real));
         }
         let lit = (self.level / (self.level + 0.1)).powf(0.9);
+        // A saturated colour swap can leave the peak unchanged. Respond to
+        // large chromatic changes too, without amplifying dark probe noise.
+        let hue = rgb.map(|v| (v / top.max(1e-6)).clamp(0., 1.));
+        let shift = peak(std::array::from_fn(|k| (hue[k] - self.colour[k]).abs()));
+        let chroma = ((shift - 0.18) / 0.42).clamp(0., 1.) * (top / 0.04).min(1.);
+        let response = if snap {
+            1.
+        } else {
+            ease(4. + 56. * real.max(chroma))
+        };
         let mut out = [0.; 3];
         for k in 0..3 {
-            let hue = (rgb[k] / top.max(1e-6)).clamp(0., 1.);
-            self.colour[k] = blend(
-                self.colour[k],
-                hue,
-                if snap { 1. } else { ease(4. + 56. * real) },
-            );
+            self.colour[k] = blend(self.colour[k], hue[k], response);
             out[k] = lit * self.colour[k].powf(1.6);
             self.flash[k] *= (-dt * 12.).exp();
         }
@@ -171,6 +178,7 @@ impl Lamp {
                     7 => [0.3, 1., 0.25],
                     _ => [0.75, 0.55, 0.3],
                 }
+                .map(|v| v * (0.6 + 0.4 * self.forward))
             } else if e.kills > prev.kills {
                 self.flash = [0.5, 0.18, 0.05]
             }

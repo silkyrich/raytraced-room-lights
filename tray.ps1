@@ -1,13 +1,15 @@
 # Windows notification area controls for the Rust Room Lights app.
 param(
-    [string]$Reader = "$PSScriptRoot\target\release\room-lights.exe",
-    [string]$ConfigDir = $PSScriptRoot,
+    [string]$Reader,
+    [string]$ConfigDir,
     [string]$Godot = "",
     [switch]$SelfTest,
     [ValidateSet('off','demo','orbit','doom','hl1','remix')]
     [string]$InitialMode = 'off'
 )
 $ErrorActionPreference = 'Stop'
+if (!$Reader) { $Reader = "$PSScriptRoot\target\release\room-lights.exe" }
+if (!$ConfigDir) { $ConfigDir = $PSScriptRoot }
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
@@ -16,7 +18,18 @@ $ConfigDir = (Resolve-Path -LiteralPath $ConfigDir).Path
 $created = $false
 $lockName = if ($SelfTest) {'Local\RoomLightsTrayTest'} else {'Local\RoomLightsTray'}
 $lock = [Threading.Mutex]::new($true,$lockName,[ref]$created)
-if (!$created) { $lock.Dispose(); return }
+$gameSignals = @{}
+if (!$created) {
+    $lock.Dispose()
+    if ($InitialMode -in 'doom','hl1') {
+        $signal = [Threading.EventWaitHandle]::OpenExisting("$lockName.$InitialMode")
+        try { [void]$signal.Set() } finally { $signal.Dispose() }
+    }
+    return
+}
+foreach ($game in 'doom','hl1') {
+    $gameSignals[$game] = [Threading.EventWaitHandle]::new($false,'AutoReset',"$lockName.$game")
+}
 $script:child = $null
 $script:pending = ''
 $script:mode = ''
@@ -85,6 +98,9 @@ function Select-RoomMode([string]$id) {
     Set-RoomStatus 'Releasing lights'
 }
 function Update-RoomTray {
+    foreach ($game in $gameSignals.Keys) {
+        if ($gameSignals[$game].WaitOne(0)) { Select-RoomMode $game }
+    }
     if ($script:child) {
         while ($script:line -and $script:line.IsCompleted) {
             $text = $script:line.Result
@@ -135,8 +151,11 @@ $timer.add_Tick({try { Update-RoomTray } catch { Show-RoomFailure $_.Exception.M
 try {
     Set-RoomStatus 'Off'
     if ($SelfTest) {
-        foreach ($id in 'orbit','hl1','') {
-            $buttons[$id].PerformClick()
+        foreach ($id in 'orbit','hl1','doom','') {
+            if ($gameSignals.ContainsKey($id)) {
+                $signal = [Threading.EventWaitHandle]::OpenExisting("$lockName.$id")
+                try { [void]$signal.Set() } finally { $signal.Dispose() }
+            } else { $buttons[$id].PerformClick() }
             for ($i=0;$i -lt 60;$i++) {
                 Start-Sleep -Milliseconds 50
                 Update-RoomTray
@@ -159,6 +178,7 @@ try {
     $menu.Dispose()
     $graphics.Dispose()
     $picture.Dispose()
+    foreach ($signal in $gameSignals.Values) { $signal.Dispose() }
     $lock.ReleaseMutex()
     $lock.Dispose()
 }

@@ -1,5 +1,39 @@
 use super::*;
 #[test]
+fn equal_peak_colour_change() {
+    for scale in [1., 0.1] {
+        let mut lamp = Lamp::new(AXES[2]);
+        let mut sh = [[0.; 3]; 16];
+        sh[0] = [2., 0., 0.];
+        lamp.step(&sh, scale, 0.004, None);
+        sh[0] = [2., 0.04, 0.];
+        assert!(lamp.step(&sh, scale, 0.004, None)[1] < 0.0001);
+        sh[0] = [0., 0., 2.];
+        let mut c = [0.; 3];
+        for _ in 0..5 {
+            c = lamp.step(&sh, scale, 0.004, None);
+        }
+        assert!(c[2] > 2. * c[0]);
+    }
+}
+#[test]
+fn front_flash_preserves_rear_colour() {
+    let mut sh = [[0.; 3]; 16];
+    sh[0][2] = 1.;
+    let colours = AXES.map(|p| {
+        let mut lamp = Lamp::new(p);
+        let mut e = Events {
+            hp: 100,
+            ..Default::default()
+        };
+        lamp.step(&sh, 1., 0.004, Some(e));
+        e.gun += 1;
+        lamp.step(&sh, 1., 0.004, Some(e))
+    });
+    assert!(colours[2][0] > colours[0][0] && colours[0][0] > colours[3][0]);
+    assert!(colours[3][2] > 3. * colours[3][0]);
+}
+#[test]
 fn pulse_timing() {
     let mut l = Lamp::new(AXES[4]);
     let mut old = Vec::new();

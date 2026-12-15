@@ -18,6 +18,26 @@ Open `demo/project.godot` in Godot and press F5. The terminal shows six virtual 
 
 Edit the lights under Sources in the scene. The demo projects their colour, energy, range and direction analytically. Reflections, shadows, guide strips and fog are visual only. Game integrations sample the renderer directly. Godot is optional for games.
 
+## Play with the light
+
+Start at station 5 in darkness. Try a delayed burst and turn around before it blooms. The source stays where it was placed. Switch on orbit to see two colours cross, combine and pass behind you. Add a flame, paint the floor and step back into the colour. The effects add together before the bridge calculates each lamp's output.
+
+| Xbox | Keyboard | Effect |
+| --- | --- | --- |
+| Left / right sticks | WASD / click and move mouse | Move / look |
+| D-pad left or right | 1–5 | Change station and clear effects |
+| RT | F | Short warm flash ahead |
+| LT | G | Delayed coloured burst behind you |
+| A | P | Leave a glowing patch on the floor |
+| X | L | Cyan beam sweeps past your head |
+| Y | M | Toggle orbiting red and blue lights |
+| LB | V | Toggle a flickering flame |
+| RB | H | Toggle a low-health double heartbeat |
+| B | C | Clear all effects |
+| Menu | Esc | Exit, or release captured mouse first with Esc |
+
+The first connected controller is used. Triggers fire once per squeeze. The optional effects include flashes and flicker. To run the automatic sequence, use `godot --path demo -- --showcase`. To check the controls and emitted lighting data with simulated input, stop the reader and run `godot --headless --path demo --script check.gd`.
+
 ## Use your own lights
 
 Experimental Rust port. The game patches have been used with an earlier reader. The new Rust DTLS path still needs testing with physical lamps. The experience includes sudden brightness changes and flashes.

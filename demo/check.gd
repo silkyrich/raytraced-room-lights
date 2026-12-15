@@ -1,0 +1,86 @@
+extends SceneTree
+# Run headless from the demo directory with godot --headless --script check.gd.
+var scene
+var failed := false
+var listener := PacketPeerUDP.new()
+
+func _initialize():
+	run.call_deferred()
+
+func check(ok: bool, label: String):
+	print(label,"  ",ok)
+	if not ok: failed = true
+
+func button(code: JoyButton):
+	var e := InputEventJoypadButton.new()
+	e.device = scene.pad
+	e.button_index = code
+	e.pressed = true
+	scene._input(e)
+
+func axis(code: JoyAxis, value: float):
+	var e := InputEventJoypadMotion.new()
+	e.device = scene.pad
+	e.axis = code
+	e.axis_value = value
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+func packet() -> PackedByteArray:
+	scene.publish()
+	var buf := PackedByteArray()
+	while listener.get_available_packet_count():
+		buf = listener.get_packet()
+	return buf
+
+func run():
+	if listener.bind(39816,"127.0.0.1") != OK:
+		push_error("Close any demo reader first")
+		quit(1)
+		return
+	scene = load("res://gallery.tscn").instantiate()
+	root.add_child(scene)
+	await process_frame
+	scene.set_process(false)
+	scene.pad = 0
+	button(JOY_BUTTON_DPAD_LEFT)
+	check(scene.camera.position.z == -28,"Wrap to blackout")
+	var dark := packet()
+	check(dark.size()==216 and dark.slice(20,212).count(0)==192,"Dark")
+	axis(JOY_AXIS_TRIGGER_LEFT,0.9)
+	scene._process(0.01)
+	scene.fx.tick(0.71,scene.camera.position)
+	var rear := packet()
+	scene.yaw = PI
+	var front := packet()
+	check(rear.decode_float(32)<-0.1 and front.decode_float(32)>0.1,"Rear burst becomes front")
+	button(JOY_BUTTON_B)
+	axis(JOY_AXIS_TRIGGER_RIGHT,0.9)
+	scene._process(0.01)
+	check(packet().decode_float(32)>0.1,"Front flash")
+	button(JOY_BUTTON_B)
+	button(JOY_BUTTON_A)
+	check(packet().decode_float(44)<-0.1,"Paint below")
+	button(JOY_BUTTON_B)
+	button(JOY_BUTTON_X)
+	scene.fx.tick(0.5,scene.camera.position)
+	var left := packet().decode_float(60)
+	scene.fx.tick(0.65,scene.camera.position)
+	check(left<0 and packet().decode_float(60)>0,"Beam crosses head")
+	button(JOY_BUTTON_B)
+	button(JOY_BUTTON_Y)
+	scene.fx.tick(2.06,scene.camera.position)
+	var mix := packet()
+	check(mix.decode_float(20)>0.1 and mix.decode_float(28)>0.1,"Orbit mixes red and blue")
+	button(JOY_BUTTON_LEFT_SHOULDER)
+	button(JOY_BUTTON_RIGHT_SHOULDER)
+	scene.fx.tick(0.12,scene.camera.position)
+	check(scene.fx.fire.visible and scene.fx.heart>0.9,"Flame and pulse")
+	button(JOY_BUTTON_B)
+	check(packet().slice(20,212).count(0)==192,"Clear")
+	button(JOY_BUTTON_DPAD_RIGHT)
+	axis(JOY_AXIS_LEFT_Y,-0.65)
+	axis(JOY_AXIS_RIGHT_X,0.7)
+	scene._process(0.1)
+	check(scene.camera.position.z<0 and scene.yaw<0,"Analog movement and look")
+	quit(1 if failed else 0)

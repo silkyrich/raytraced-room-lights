@@ -84,6 +84,19 @@ func _ready():
 	get_viewport().size_changed.connect(fit_hud)
 	update_pad()
 	Input.joy_connection_changed.connect(func(_id,_connected): update_pad.call_deferred())
+	if "--optics" in OS.get_cmdline_user_args():
+		capture_only=true
+		meter.visible=true
+		for n in 5:
+			if n==4:jump(1)
+			camera.position=[Vector3(0,1.75,0),Vector3(0,1.75,0),Vector3(8.2,1.75,-1.4),Vector3(0,1.75,-4),Vector3(0,1.75,4.2)][n]
+			yaw=[0.,PI,1.92,0.,0.][n]
+			pitch=[0.135,0.,0.04,0.,0.135][n]
+			await get_tree().create_timer(0.65).timeout
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("user://room%d.png"%(10+n))
+		get_tree().quit()
+		return
 	if "--plates" in OS.get_cmdline_user_args():
 		meter.visible=true
 		for n in 10:
@@ -138,6 +151,7 @@ func jump(station: int):
 	add_child(stage)
 	stage.build(current)
 	camera.position = Vector3(0,1.75,5.7)
+	if current==0: camera.position.z=0.0
 	if current==2 or current==6: camera.position.z=1.
 	if current==3:camera.position.z=7.7
 	if current==5: camera.position.z=6.8
@@ -166,6 +180,7 @@ func stick(x: JoyAxis,y: JoyAxis) -> Vector2:
 	return v.normalized()*clampf((v.length()-0.18)/0.82,0,1)
 
 func _input(event):
+	if capture_only:return
 	if event is InputEventJoypadButton and event.pressed and event.device == pad:
 		guide(true)
 		if BUTTONS.has(event.button_index):
@@ -211,7 +226,7 @@ func _process(dt: float):
 	var move := Vector3(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),0,
 		float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
 	yaw += dt*1.9*(float(Input.is_key_pressed(KEY_LEFT))-float(Input.is_key_pressed(KEY_RIGHT)))
-	if pad >= 0:
+	if pad >= 0 and not capture_only:
 		var left := stick(JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y)
 		var right := stick(JOY_AXIS_RIGHT_X,JOY_AXIS_RIGHT_Y)
 		move += Vector3(left.x,0,left.y)

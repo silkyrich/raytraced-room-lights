@@ -25,9 +25,11 @@ void fragment(){
 		float amount = beam * (-normalize(d).z) * 150.0 / dot(d,d);
 		amount *= ball(sources[i],d,pearl,0.93);
 		amount *= ball(sources[i],d,head,0.29);
-		float t = clamp((head.z-sources[i].z)/d.z,0.,1.);
+		float t = (head.z-sources[i].z)/d.z;
 		vec3 q = sources[i]+t*d;
-		amount *= max(smoothstep(0.44,0.51,abs(q.x-head.x)),smoothstep(1.34,1.49,q.y));
+		float dx=abs(q.x-head.x);
+		float height=1.54-0.20*smoothstep(0.11,0.49,dx);
+		if(t>0. && t<1.) amount *= max(smoothstep(0.43,0.5,dx),smoothstep(height-0.03,height+0.03,q.y));
 		energy[i] = amount;
 	}
 	if(white_beam) energy = vec3(energy.g);

@@ -18,7 +18,7 @@ Open `demo/project.godot` in Godot and press F5. Walk through the right gate for
 
 ## Ten experiments
 
-1. **Chroma** — Walk up to the screen and cast a coloured shadow. Switch beams to remove green from white and reveal magenta. Try the other combinations.
+1. **Chroma** — Stand on the centre mark with all beams on. Your shadow blocks green, leaving magenta on the screen. Turn around to face the green projector, or step sideways to see the three shafts cross. Switch beams to see what each lens contributes.
 2. **Borrowed light** — Keep the spotlight white and change the material from vermilion to neutral, blue, jade and ochre. Turn around and follow the reflection behind you.
 3. **Firefly** — Centre the firefly for one second. Use the room glow to find where it went and catch it five times.
 4. **Echo lake** — Your footsteps launch expanding rings of light. Stop and wait for their colours to return.
@@ -29,11 +29,13 @@ Open `demo/project.godot` in Godot and press F5. Walk through the right gate for
 9. **Pigment** — Paint a path and retrace your steps through the overlapping colours.
 10. **Pulse** — Compare the double heartbeat against the wall. The adjustable timing is described below.
 
+![Projectors casting visible beams from the side](demo/projectors.png)
+
 ![Coloured wavefronts on Echo lake](demo/echo.png)
 
 ### How the light reaches the room
 
-Chroma and Borrowed light evaluate a single diffuse bounce using 198 wall samples. The screen shader and CPU model share beam geometry, sphere and player shadows, and wall colour. The CPU weights reflected light by patch area, angle and distance, then projects it into the same directional format as the game renderers. The other rooms use analytic lights or sampled wavefronts. Decorative trim, fog and distant scenery are visual only. This is an approximation designed for repeatable experiments. No camera is required.
+Chroma and Borrowed light evaluate a single diffuse bounce using 792 wall samples. Direct light reaches the probe only within an active projector cone. Chroma weights the patch opposite the viewer more heavily so a small shadow stays visible on room lights. The screen shader and CPU model share beam geometry, sphere and player shadows, and wall colour. The CPU weights reflected light by patch area, angle and distance, then projects it into the same directional format as the game renderers. The other rooms use analytic lights or sampled wavefronts. Decorative trim, fog and distant scenery are visual only. This is an approximation designed for repeatable experiments. No camera is required.
 
 ### Controls
 

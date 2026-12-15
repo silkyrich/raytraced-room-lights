@@ -2,7 +2,7 @@ extends Node3D
 
 const TITLES = ["Chroma", "Borrowed light", "Firefly", "Echo lake", "Afterimage", "Laser harp", "Orrery", "Cinders", "Pigment", "Pulse"]
 const NOTES = [
-	"Walk up to the wall. Block a beam and watch the shadow change colour.",
+	"Stand on the centre mark. Your shadow blocks green and leaves magenta.",
 	"The spotlight stays white. Change the surface and watch the room borrow its colour.",
 	"Follow the glow. Hold the firefly in the centre for one second. Catch five.",
 	"Walk across the water. Stand still and wait for your footsteps to return.",
@@ -26,15 +26,18 @@ var slate: Material
 var brass: Material
 var lights: Array[Node] = []
 var surface: ShaderMaterial
+var air: ShaderMaterial
 var heads := PackedVector3Array()
 var targets := PackedVector3Array()
 var lens: Array[MeshInstance3D] = []
 var shafts: Array[SpotLight3D] = []
-var bounce: Array[OmniLight3D] = []
+var bounce: Array[SpotLight3D] = []
 var pearl: MeshInstance3D
 var reflectors: Array[MeshInstance3D] = []
 var data := PackedVector3Array()
 var energy := PackedVector3Array()
+var shadow_head: MeshInstance3D
+var shadow_body: MeshInstance3D
 var screen_power := Vector3.ZERO
 var variant := 0
 var extra := ""
@@ -201,29 +204,57 @@ func build_screen():
 			ring(p+Vector3.UP*h,0.458,0.021,brass)
 			reflectors.append(orb(p+Vector3.UP*(h+0.45),0.43,ivory))
 			blocks.append(Vector3(p.x,p.z,0.73))
+	shadow_head=orb(Vector3.ZERO,0.29,slate)
+	shadow_body=cylinder(Vector3.ZERO,0.46,1.43,slate)
+	for caster in [shadow_head,shadow_body]:
+		caster.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	if id==0:
+		for distance in [0.,-2.0,-4.0]:
+			ring(Vector3(0,0.027,distance),0.54,0.02,mat(Color("ff56c7"),1.2))
 	for i in 3:
-		var p := Vector3((i-1)*4.2,5.6 if i==1 else 2.65,2.5)
-		var q := Vector3((i-1)*2.,5.4 if i==1 else 3.85,-8.)
+		var p := Vector3((i-1)*4.65,1.48 if i==1 else 1.85,5.9)
+		var q := Vector3((i-1)*2.15,3.7 if i==1 else 2.85,-8.)
+		if id==1:
+			p.y=5.8
+			q.y=4.5
 		heads.append(p)
 		targets.append(q)
-		var c := [Color("ff001e"),Color("00ff42"),Color("123fff")][i] as Color
+		var c := [Color.RED,Color.GREEN,Color.BLUE][i] as Color
 		if id==1: c=Color.WHITE
 		var spot := SpotLight3D.new()
 		add_child(spot)
 		spot.position=p
 		spot.look_at(q)
 		spot.light_color=c
-		spot.light_energy=75
-		spot.spot_range=12
-		spot.spot_angle=20
-		spot.spot_angle_attenuation=0.32
-		spot.light_volumetric_fog_energy=0.55
+		spot.light_energy=35
+		spot.spot_range=16.8
+		spot.spot_angle=20.6
+		spot.spot_angle_attenuation=0.18
+		spot.light_volumetric_fog_energy=0.08
 		spot.shadow_enabled=true
 		shafts.append(spot)
-		lens.append(orb(p,0.22,mat(c,5.)))
-		var body := cylinder(p+Vector3.UP*(11-p.y)/2,0.024,11-p.y,brass)
-		if id==1 and i!=1: body.hide()
-		bounce.append(omni(Vector3((i-1)*3.7,2.2,-5.3),Color.WHITE,0,13,false))
+		if id==0 or i==1:
+			projector(i,p,q,c)
+		else:
+			lens.append(null)
+		var fill := SpotLight3D.new()
+		add_child(fill)
+		fill.position=Vector3((i-1)*4.4,3.0,-7.75)
+		fill.look_at(fill.position+Vector3(0,-0.18,1))
+		fill.spot_angle=79
+		fill.spot_range=16
+		fill.light_volumetric_fog_energy=0.07
+		bounce.append(fill)
+	air=ShaderMaterial.new()
+	air.shader=preload("res://air.gdshader")
+	var quad := QuadMesh.new()
+	quad.size=Vector2(2.,2.)
+	var haze := shape(quad,Vector3.ZERO,air)
+	haze.extra_cull_margin=128
+	haze.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	air.set_shader_parameter("sources",heads)
+	air.set_shader_parameter("centres",targets)
+	air.set_shader_parameter("white_beam",id==1)
 	surface.set_shader_parameter("sources",heads)
 	surface.set_shader_parameter("centres",targets)
 	surface.set_shader_parameter("white_beam",id==1)
@@ -232,11 +263,12 @@ func build_screen():
 func refresh():
 	var mask: int = DELTAS[variant%7] if id==0 else 2
 	var pigment := Color.WHITE if id==0 else Color(PALETTE[variant%5])
+	air.set_shader_parameter("mask",mask)
 	surface.set_shader_parameter("mask",mask)
 	surface.set_shader_parameter("pigment",pigment)
 	for i in 3:
 		shafts[i].visible=(mask & (1<<i))!=0
-		lens[i].visible=shafts[i].visible
+		if lens[i]:lens[i].visible=shafts[i].visible
 	extra = ("RGB    /    "+MIX[mask] if id==0 else "WHITE BEAM    /    "+MATERIALS[variant%5])
 	cue="Switch beams" if id==0 else "Change wall"
 
@@ -246,43 +278,61 @@ func ball(a: Vector3,d: Vector3,c: Vector3,r: float) -> float:
 
 # Evaluate the same projected irradiance as the visible screen. The oriented
 # patches subtend different solid angles as the observer moves around them.
+func reflected(q:Vector3,pos:Vector3,albedo:Color)->Vector3:
+	var rgb := Vector3.ZERO
+	for i in 3:
+		if not shafts[i].visible: continue
+		var a := heads[i]
+		var d := q-a
+		var axis := (targets[i]-a).normalized()
+		var v := smoothstep(0.936,0.953,d.normalized().dot(axis))
+		if v<=0.: continue
+		v *= -d.normalized().z*150./d.length_squared()
+		v *= ball(a,d,pearl.position,0.93)*ball(a,d,pos,0.29)
+		var b := a+d*clampf((pos.z-a.z)/d.z,0.,1.)
+		var dx := absf(b.x-pos.x)
+		var height := 1.54-0.20*smoothstep(0.11,0.49,dx)
+		if pos.z<a.z and pos.z>q.z: v *= maxf(smoothstep(0.43,0.5,dx),smoothstep(height-0.03,height+0.03,b.y))
+		rgb[i]=v
+	if id==1: rgb=Vector3.ONE*rgb.y
+	rgb *= Vector3(albedo.r,albedo.g,albedo.b)
+	return rgb
+
 func sample_screen(pos: Vector3):
+	shadow_head.position=pos
+	shadow_body.position=Vector3(pos.x,0.715,pos.z)
+	air.set_shader_parameter("pearl",pearl.position)
 	surface.set_shader_parameter("head",pos)
 	surface.set_shader_parameter("pearl",pearl.position)
 	var albedo := Color.WHITE if id==0 else Color(PALETTE[variant%5]).srgb_to_linear()
 	var sums := [Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
 	data.clear()
 	energy.clear()
-	for row in 11:
-		for col in 18:
-			var q := Vector3((col-8.5)*0.865,0.46+row*0.92,-8)
-			var rgb := Vector3.ZERO
-			for i in 3:
-				if not shafts[i].visible: continue
-				var a := heads[i]
-				var d := q-a
-				var axis := (targets[i]-a).normalized()
-				var v := smoothstep(0.936,0.953,d.normalized().dot(axis))
-				if v<=0.: continue
-				v *= -d.normalized().z*150./d.length_squared()
-				v *= ball(a,d,pearl.position,0.93)*ball(a,d,pos,0.29)
-				var b := a+d*clampf((pos.z-a.z)/d.z,0.,1.)
-				v *= maxf(smoothstep(0.44,0.51,absf(b.x-pos.x)),smoothstep(1.34,1.49,b.y))
-				rgb[i]=v
-			if id==1: rgb=Vector3.ONE*rgb.y
-			rgb *= Vector3(albedo.r,albedo.g,albedo.b)
+	for row in 22:
+		for col in 36:
+			var q := Vector3((col-17.5)*0.43333,0.23+row*0.46,-8)
+			var rgb := reflected(q,pos,albedo)
 			if rgb.length_squared()<0.00001: continue
-			sums[col/6]+=rgb
+			sums[col/12]+=rgb
 			data.append(q)
 			var delta := pos-q
-			energy.append(rgb*0.7958*maxf(0.,delta.normalized().z)/maxf(0.4,delta.length_squared()))
+			energy.append(rgb*(0.22 if id==0 else 1.)*0.1993*maxf(0.,delta.normalized().z)/maxf(0.4,delta.length_squared()))
+	# Keep the nearest wall colour legible on a small number of room lights.
+	# Blend a local sample with the angular integral instead of tinting the whole sphere.
+	if id==0 and absf(pos.x)<7.8:
+		var q := Vector3(pos.x,pos.y,-8.)
+		var focus := reflected(q,pos,albedo)
+		var weight := smoothstep(0.,0.75,7.8-absf(pos.x))*clampf(12./(pos.z+8.),0.,1.)
+		data.append(q)
+		energy.append(focus*weight*1.65)
 	screen_power=sums[0]+sums[1]+sums[2]
 	for i in 3:
-		var flux: Vector3 = sums[i]/36.
+		var flux: Vector3 = sums[i]/144.
 		var peak := maxf(0.001,flux[flux.max_axis_index()])
 		var hue := flux/peak
 		bounce[i].light_color = Color(hue.x,hue.y,hue.z).linear_to_srgb()
-		bounce[i].light_energy = peak*7.5
+		bounce[i].light_energy = peak*19.
+	direct_beams(pos)
 func build_space():
 	var sky := mat(Color("96bee3"),2.4)
 	var rng := RandomNumberGenerator.new()
@@ -421,7 +471,7 @@ func lake(pos: Vector3,dt: float):
 func tick(dt: float,pos: Vector3,look: Vector3,yaw: float,fx):
 	age+=dt
 	if id<=1:
-		pearl.position=Vector3(sin(age*0.73)*2.1,3.44+sin(age)*0.56,-3.65)
+		pearl.position=Vector3(sin(age*0.73)*2.1,(4.14 if id==0 else 3.44)+sin(age)*0.56,-3.65)
 		sample_screen(pos)
 		return
 	data.clear()
@@ -534,3 +584,61 @@ func chime(index: int):
 	add_child(player)
 	player.finished.connect(player.queue_free)
 	player.play()
+func projector(i:int,p:Vector3,q:Vector3,c:Color):
+	var axis := (q-p).normalized()
+	var pivot := p-axis*0.53
+	var graphite := mat(Color("35394a"),0.08,0.5,0.35)
+	var baffle := mat(Color("0a0c15"),0.04,0.25,0.5)
+	var lamp := mat(c,0.6)
+	lamp.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	var at := Vector3(pivot.x,0,pivot.z)
+	cylinder(at+Vector3.UP*0.08,0.58,0.16,graphite)
+	cylinder(at+Vector3.UP*pivot.y*0.5,0.085,pivot.y,brass)
+	cylinder(at+Vector3.UP*0.48,0.15,0.75,graphite)
+	ring(at+Vector3.UP*0.165,0.53,0.021,mat(c,0.52))
+	for side in [-1,1]:
+		var right := axis.cross(Vector3.UP).normalized()
+		var yoke: Vector3 = pivot+right*(side*0.48)
+		box(yoke-Vector3.UP*0.34,Vector3(0.09,0.68,0.09),graphite)
+		var bar := box(pivot-Vector3.UP*0.68,Vector3(1.02,0.09,0.09),graphite)
+		bar.look_at(bar.position+axis)
+		var cap := cylinder(yoke,0.12,0.13,brass)
+		cap.basis=Basis(Quaternion(Vector3.UP,right))
+	var rot := Basis(Quaternion(Vector3.UP,axis))
+	var barrel := cylinder(pivot,0.413,1.02,graphite)
+	barrel.basis=rot
+	for j in 7:
+		var fin := cylinder(pivot+axis*(j*0.085-0.425),0.443,0.024,baffle)
+		fin.basis=rot
+	for j in 3:
+		var trim := ring(p-axis*(j*0.108+0.05),0.41,0.02,brass if j==0 else graphite)
+		trim.basis=rot
+	var rear := cylinder(pivot-axis*0.532,0.37,0.06,baffle)
+	rear.basis=rot
+	var glass := cylinder(p,0.34,0.032,lamp)
+	glass.basis=rot
+	lens.append(glass)
+	var hood := ring(p+axis*0.04,0.382,0.044,baffle)
+	hood.basis=rot
+	hood.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	blocks.append(Vector3(pivot.x,pivot.z,1.05))
+	var filler := omni(pivot+Vector3.UP*2.4,Color("b4cafa"),2.2,4.6,false)
+	filler.light_volumetric_fog_energy=0.
+	var plaque := sign_text(at+Vector3(0,0.52,-0.35),"WHITE" if id==1 else ["RED","GREEN","BLUE"][i],0.132,c.lightened(0.3))
+	plaque.rotation.y=PI
+
+func direct_beams(pos:Vector3):
+	# Only the lenses inside whose cones the viewer stands deliver direct light.
+	for i in 3:
+		if not shafts[i].visible:continue
+		var a := heads[i]
+		var d := pos-a
+		var axis := (targets[i]-a).normalized()
+		var coverage := smoothstep(0.936,0.953,d.normalized().dot(axis))
+		if coverage<=0. or d.length_squared()<0.001:continue
+		coverage *= ball(a,d,pearl.position,0.93)
+		if coverage<=0.:continue
+		var tint := Vector3.ONE if id==1 else Vector3.ZERO
+		if id==0:tint[i]=1.
+		data.append(a)
+		energy.append(tint*coverage*minf(1.45,34./d.length_squared()))

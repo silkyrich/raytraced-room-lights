@@ -95,6 +95,10 @@ func run():
 	check(scene.camera.position.z<5.7 and scene.yaw<0,"Analog movement and look")
 	button(JOY_BUTTON_BACK)
 	scene.jump(0)
+	axis(JOY_AXIS_LEFT_Y,0)
+	axis(JOY_AXIS_RIGHT_X,0)
+	# Stand behind the projectors to measure additive colour without shadows.
+	scene.camera.position.z=8.
 	for k in 4:
 		scene._process(0.02)
 		var rgb: Color = scene.swatches[1].color
@@ -102,7 +106,21 @@ func run():
 		check((rgb.r>0.12)==bool(mask&1) and (rgb.g>0.12)==bool(mask&2) and (rgb.b>0.12)==bool(mask&4),"Additive "+scene.stage.MIX[mask])
 		button(JOY_BUTTON_DPAD_UP)
 	scene.jump(0)
-	scene.stage.sample_screen(Vector3(0,1.75,5))
+	scene._process(0.02)
+	var forward_colour: Color=scene.swatches[1].color
+	var rear_colour: Color=scene.swatches[3].color
+	check(forward_colour.r>0.5 and forward_colour.b>0.5 and forward_colour.g<0.4,"Shadow is magenta")
+	check(rear_colour.g>0.5 and rear_colour.r<0.2 and rear_colour.b<0.2,"Green arrives from behind")
+	scene.yaw=PI
+	scene._process(0.02)
+	check(scene.swatches[1].color.g>0.5 and scene.swatches[3].color.r>0.5 and scene.swatches[3].color.b>0.5,"Turn to face the projectors")
+	scene.stage.data.clear()
+	scene.stage.energy.clear()
+	scene.stage.direct_beams(Vector3(0,1.75,8))
+	check(scene.stage.energy.is_empty(),"No direct light behind housings")
+	scene.stage.direct_beams(Vector3(-4.4,1.75,4))
+	check(scene.stage.energy.size()==1 and scene.stage.energy[0].x>0,"Inside red cone only")
+	scene.stage.sample_screen(Vector3(0,1.75,8))
 	var full: float = scene.stage.screen_power.length()
 	scene.stage.sample_screen(Vector3(0,1.75,-7))
 	check(scene.stage.screen_power.length()<full,"Player casts shadow")

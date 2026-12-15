@@ -8,6 +8,27 @@ use std::{
 };
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 static RUN: AtomicBool = AtomicBool::new(true);
+#[link(name = "winmm")]
+extern "system" {
+    fn timeBeginPeriod(period: u32) -> u32;
+    fn timeEndPeriod(period: u32) -> u32;
+}
+
+// Keep a 1 ms timer request only for the lifetime of a live DTLS stream.
+// Otherwise Windows can quantize a 20 ms deadline into alternating 16/32 ms waits.
+struct StreamTimer;
+impl StreamTimer {
+    fn request() -> Option<Self> {
+        (unsafe { timeBeginPeriod(1) } == 0).then(|| Self)
+    }
+}
+impl Drop for StreamTimer {
+    fn drop(&mut self) {
+        unsafe {
+            timeEndPeriod(1);
+        }
+    }
+}
 #[derive(serde::Deserialize, Default)]
 struct Settings {
     area: String,
@@ -128,6 +149,7 @@ async fn main() -> Result<()> {
         } else {
             None
         };
+        let _timer = socket.as_ref().and_then(|_| StreamTimer::request());
         let mut last = Instant::now();
         if live {
             eprintln!("Streaming {mode}");
@@ -184,12 +206,18 @@ async fn main() -> Result<()> {
                 println!("{rgb:.2?}");
                 report = now + Duration::from_millis(500);
             }
-            tokio::time::sleep(if live {
-                Duration::from_millis(3)
+            if live {
+                // Sample synthetic inputs at the output deadline. Keep faster
+                // game polling for the temporal filter and short engine events.
+                let wake = if matches!(mode, "demo" | "orbit") {
+                    send
+                } else {
+                    send.min(now + Duration::from_millis(4))
+                };
+                tokio::time::sleep_until(wake.into()).await;
             } else {
-                Duration::from_millis(8)
-            })
-            .await;
+                tokio::time::sleep(Duration::from_millis(8)).await;
+            }
         }
         Ok(())
     }
